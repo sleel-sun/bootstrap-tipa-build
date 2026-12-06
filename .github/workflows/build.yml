@@ -56,6 +56,33 @@ jobs:
           echo "libcrypto version: $(pkg-config --modversion libcrypto)"
           echo "cflags: $(pkg-config --cflags libcrypto)"
 
+      - name: Build Dobby for iOS
+        run: |
+          set -euo pipefail
+          cd /tmp
+          rm -rf Dobby-master ios-cmake
+          git clone --depth 1 https://github.com/jmpews/Dobby.git Dobby-master
+          git clone --depth 1 https://github.com/leetal/ios-cmake.git ios-cmake
+          cd Dobby-master
+          cmake -B build/iphoneos/universal \
+            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios-cmake/ios.toolchain.cmake \
+            -DPLATFORM=OS64 \
+            -DARCHS="arm64;arm64e" \
+            -DDEPLOYMENT_TARGET=15.0 \
+            -DENABLE_BITCODE=0 \
+            -DENABLE_VISIBILITY=1 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DDOBBY_BUILD_EXAMPLE=OFF \
+            -DDOBBY_BUILD_TEST=OFF
+          cmake --build build/iphoneos/universal --config Release -j"$(sysctl -n hw.ncpu)"
+          LIB="$(find build/iphoneos/universal -name 'libdobby.a' | head -n1)"
+          echo "found: $LIB"
+          ls -l "$LIB"
+          lipo -info "$LIB" || true
+          rm -f "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
+          cp "$LIB" "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
+          ls -l "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
+
       - name: Build Bootstrap
         env:
           CI: "true"
