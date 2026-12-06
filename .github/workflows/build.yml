@@ -23,7 +23,14 @@ jobs:
           repository: roothide/Bootstrap
           ref: ${{ github.event.inputs.ref }}
           submodules: recursive
+          lfs: true
           fetch-depth: 0
+
+      - name: Pull LFS objects in submodules
+        run: |
+          git lfs install --local || true
+          git -C basebin lfs pull || true
+          ls -l basebin/common/lib/
 
       - name: Show toolchain
         run: |
