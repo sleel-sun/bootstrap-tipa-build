@@ -45,7 +45,6 @@ jobs:
           brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
           PREFIX="$(brew --prefix openssl@3)"
           echo "PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig" >> "$GITHUB_ENV"
-          echo "LDFLAGS=-L$PREFIX/lib" >> "$GITHUB_ENV"
           export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
           echo "libcrypto version: $(pkg-config --modversion libcrypto)"
           echo "cflags: $(pkg-config --cflags libcrypto)"
