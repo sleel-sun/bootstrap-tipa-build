@@ -76,10 +76,14 @@ jobs:
             -DDOBBY_BUILD_EXAMPLE=OFF \
             -DDOBBY_BUILD_TEST=OFF
           cmake --build build/iphoneos/universal --config Release --target dobby_static -j"$(sysctl -n hw.ncpu)"
-          LIB="$(find build/iphoneos/universal -name 'libdobby.a' | head -n1)"
+          LIB="build/iphoneos/universal/build/Release/libdobby.a"
+          if [ ! -f "$LIB" ]; then
+            LIB="$(find build/iphoneos/universal -path '*/Release/libdobby.a' | head -n1)"
+          fi
           echo "found: $LIB"
           ls -l "$LIB"
           lipo -info "$LIB"
+          lipo -info "$LIB" | grep -q arm64e
           rm -f "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
           cp "$LIB" "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
           ls -l "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
