@@ -35,8 +35,10 @@ jobs:
       - name: Install Theos (roothide)
         env:
           CI: "true"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+          ls -1 "$HOME/theos/sdks" || true
 
       - name: Build Bootstrap
         env:
