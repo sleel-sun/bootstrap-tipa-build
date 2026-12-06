@@ -75,7 +75,7 @@ jobs:
             -DBUILD_SHARED_LIBS=OFF \
             -DDOBBY_BUILD_EXAMPLE=OFF \
             -DDOBBY_BUILD_TEST=OFF
-          cmake --build build/iphoneos/universal --config Release --target dobby -j"$(sysctl -n hw.ncpu)"
+          cmake --build build/iphoneos/universal --config Release --target dobby_static -j"$(sysctl -n hw.ncpu)"
           LIB="$(find build/iphoneos/universal -name 'libdobby.a' | head -n1)"
           echo "found: $LIB"
           ls -l "$LIB"
