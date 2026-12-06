@@ -1,0 +1,60 @@
+name: Build Bootstrap tipa
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Bootstrap git ref to build"
+        required: false
+        default: "2.2.2"
+      runner:
+        description: "Runner label"
+        required: false
+        default: "macos-26"
+
+jobs:
+  build:
+    runs-on: ${{ github.event.inputs.runner }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout Bootstrap
+        uses: actions/checkout@v4
+        with:
+          repository: roothide/Bootstrap
+          ref: ${{ github.event.inputs.ref }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Show toolchain
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
+          sw_vers
+
+      - name: Install Theos (roothide)
+        env:
+          CI: "true"
+        run: |
+          bash -c "$(curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos)"
+
+      - name: Build Bootstrap
+        env:
+          CI: "true"
+        run: |
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:$PATH"
+          ldid -v || true
+          ./build.sh
+
+      - name: Collect output
+        if: always()
+        run: |
+          ls -la packages/ || true
+
+      - name: Upload tipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bootstrap-tipa
+          path: packages/*.tipa
+          if-no-files-found: error
