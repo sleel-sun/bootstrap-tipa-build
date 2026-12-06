@@ -60,25 +60,24 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp
-          rm -rf Dobby-master ios-cmake
+          rm -rf Dobby-master
           git clone --depth 1 https://github.com/jmpews/Dobby.git Dobby-master
-          git clone --depth 1 https://github.com/leetal/ios-cmake.git ios-cmake
           cd Dobby-master
-          cmake -B build/iphoneos/universal \
-            -DCMAKE_TOOLCHAIN_FILE=/tmp/ios-cmake/ios.toolchain.cmake \
-            -DPLATFORM=OS64 \
-            -DARCHS="arm64;arm64e" \
-            -DDEPLOYMENT_TARGET=15.0 \
-            -DENABLE_BITCODE=0 \
-            -DENABLE_VISIBILITY=1 \
+          cmake -B build/iphoneos/universal -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;arm64e" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED=NO \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY="" \
             -DCMAKE_BUILD_TYPE=Release \
             -DDOBBY_BUILD_EXAMPLE=OFF \
             -DDOBBY_BUILD_TEST=OFF
-          cmake --build build/iphoneos/universal --config Release -j"$(sysctl -n hw.ncpu)"
+          cmake --build build/iphoneos/universal --config Release --target dobby -j"$(sysctl -n hw.ncpu)"
           LIB="$(find build/iphoneos/universal -name 'libdobby.a' | head -n1)"
           echo "found: $LIB"
           ls -l "$LIB"
-          lipo -info "$LIB" || true
+          lipo -info "$LIB"
           rm -f "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
           cp "$LIB" "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
           ls -l "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
