@@ -7,10 +7,14 @@ on:
         description: "Bootstrap git ref to build"
         required: false
         default: "2.2.2"
+      version:
+        description: "Version string compiled into the app"
+        required: false
+        default: "2.2.2"
       runner:
         description: "Runner label"
         required: false
-        default: "macos-26"
+        default: "macos-15"
 
 jobs:
   build:
@@ -39,6 +43,44 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version || true
           sw_vers
 
+      - name: Apply source patches
+        env:
+          WANT_VERSION: ${{ github.event.inputs.version }}
+          WANT_REF: ${{ github.event.inputs.ref }}
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "BUILD_COMMIT=$SHA" >> "$GITHUB_ENV"
+          echo "commit   : $SHA"
+          echo "describe : $(git describe --tags 2>/dev/null || echo none)"
+
+          # 1) 版本号在编译期写入（源码里是 2.2.1），而非事后改 Info.plist
+          echo "source version : $(grep -m1 -o 'MARKETING_VERSION = [0-9.]*;' Bootstrap.xcodeproj/project.pbxproj)"
+          sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = ${WANT_VERSION};/g" \
+            Bootstrap.xcodeproj/project.pbxproj
+          echo "patched version: $(grep -m1 -o 'MARKETING_VERSION = [0-9.]*;' Bootstrap.xcodeproj/project.pbxproj)"
+
+          # 2) 编译期打上来源戳，产物自带证明
+          /usr/libexec/PlistBuddy -c "Delete :RHBuildCommit" Bootstrap/Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :RHBuildCommit string ${SHA}" Bootstrap/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :RHBuildRef" Bootstrap/Info.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :RHBuildRef string ${WANT_REF}" Bootstrap/Info.plist
+
+          # 3) 补全简体中文（上游新增 UI 字符串未进任何 .strings）
+          ZH="Bootstrap/zh-CN.lproj/Localizable.strings"
+          if [ -n "$(tail -c1 "$ZH")" ]; then echo >> "$ZH"; fi
+          cat >> "$ZH" <<'STRINGS'
+          "Kernel Exploit" = "内核漏洞利用";
+          "URL Schemes" = "URL Scheme";
+          "Colors" = "配色";
+          "Warm" = "暖色";
+          "Cold" = "冷色";
+          "Reboot Userspace" = "重启用户空间";
+          "Reset Mobile Password" = "重置 mobile 用户密码";
+          "Version %@" = "版本 %@";
+          STRINGS
+          echo "zh-CN entries  : $(grep -c '^"' "$ZH")"
+
       - name: Install Theos (roothide)
         env:
           CI: "true"
@@ -54,7 +96,6 @@ jobs:
           echo "PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig" >> "$GITHUB_ENV"
           export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig"
           echo "libcrypto version: $(pkg-config --modversion libcrypto)"
-          echo "cflags: $(pkg-config --cflags libcrypto)"
 
       - name: Build Dobby for iOS
         run: |
@@ -81,12 +122,10 @@ jobs:
             LIB="$(find build/iphoneos/universal -path '*/Release/libdobby.a' | head -n1)"
           fi
           echo "found: $LIB"
-          ls -l "$LIB"
           lipo -info "$LIB"
           lipo -info "$LIB" | grep -q arm64e
           rm -f "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
           cp "$LIB" "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
-          ls -l "$GITHUB_WORKSPACE/basebin/common/lib/libdobby.a"
 
       - name: Build Bootstrap
         env:
@@ -94,13 +133,36 @@ jobs:
         run: |
           export THEOS="$HOME/theos"
           export PATH="$THEOS/bin:$PATH"
-          ldid -v || true
           ./build.sh
 
-      - name: Collect output
-        if: always()
+      - name: Verify artifact
+        env:
+          WANT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          ls -la packages/ || true
+          set -euo pipefail
+          TIPA="packages/Bootstrap.tipa"
+          ls -lh "$TIPA"
+          rm -rf /tmp/vfy && mkdir -p /tmp/vfy
+          unzip -q "$TIPA" -d /tmp/vfy
+          APP="/tmp/vfy/Payload/Bootstrap.app"
+
+          V="$(plutil -extract CFBundleShortVersionString raw "$APP/Info.plist")"
+          C="$(plutil -extract RHBuildCommit raw "$APP/Info.plist")"
+          R="$(plutil -extract RHBuildRef raw "$APP/Info.plist")"
+          echo "compiled version : $V"
+          echo "build commit     : $C"
+          echo "build ref        : $R"
+
+          if [ "$V" != "$WANT_VERSION" ]; then echo "::error::version mismatch: $V != $WANT_VERSION"; exit 1; fi
+          if [ "$C" != "$BUILD_COMMIT" ]; then echo "::error::commit stamp mismatch"; exit 1; fi
+
+          for k in "内核漏洞利用" "重启用户空间" "重置 mobile 用户密码" "配色" "版本 %@"; do
+            if ! plutil -p "$APP/zh-CN.lproj/Localizable.strings" | grep -q "$k"; then
+              echo "::error::missing zh-CN entry: $k"; exit 1
+            fi
+          done
+          echo "all checks passed"
+          shasum -a 256 "$TIPA"
 
       - name: Upload tipa
         uses: actions/upload-artifact@v4
